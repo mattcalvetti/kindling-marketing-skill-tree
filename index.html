@@ -28,6 +28,7 @@
   .chip .n { color: var(--ink3); font-weight: 400; }
   .chip .labs { display: inline-flex; gap: 2px; }
   .filters { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 24px; margin-bottom: 16px; }
+  .filters-source { margin-top: -4px; }
   .fgroup { display: flex; flex-direction: column; gap: 6px; }
   .flabel { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink3); }
   .seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: #f2f0ea; }
@@ -123,6 +124,9 @@
       <div class="fgroup"><span class="flabel">AI lab threat</span><div class="seg" id="labFilter" role="group" aria-label="Filter by AI lab threat"></div></div>
       <div class="fgroup"><span class="flabel">Kindling layer</span><div class="seg" id="layerFilter" role="group" aria-label="Filter by Kindling layer"></div></div>
     </div>
+    <div class="filters filters-source">
+      <div class="fgroup"><span class="flabel">Source</span><div class="seg" id="sourceFilter" role="group" aria-label="Filter by source"></div></div>
+    </div>
 
     <div class="scroll">
       <div class="board" id="board"></div>
@@ -163,6 +167,7 @@ const TONE = { danger: "#dc2626", warning: "#d97706", success: "#059669", neutra
 
 let labFilter = "all";
 let layerFilter = "all";
+let sourceFilter = "all";
 let selectedId = "ops-3";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -181,6 +186,21 @@ function counts() {
   return { lab, layer };
 }
 const C = counts();
+
+const SOURCE_MATCH = {
+  connie: (s) => /connie|elevenlabs/i.test(s),
+  tom: (s) => /tom mansfield/i.test(s),
+  jae: (s) => /jae lubberink/i.test(s),
+  abhi: (s) => /abhi lamba/i.test(s),
+  labs: (s) => /openai|anthropic|claude|\blabs?\b/i.test(s),
+};
+function matchesSource(n) {
+  if (sourceFilter === "all") return true;
+  return SOURCE_MATCH[sourceFilter](n.source || "");
+}
+function sourceCount(k) {
+  return NODES.filter((n) => SOURCE_MATCH[k](n.source || "")).length;
+}
 
 function matchesLayer(n) {
   if (layerFilter === "all") return true;
@@ -204,9 +224,9 @@ function renderLegend() {
   }).join("");
 }
 
-function seg(el, options, value, onPick) {
+function seg(el, options, value, onPick, parens) {
   el.innerHTML = options.map(([v, label, c]) =>
-    '<button type="button" data-v="' + v + '" aria-pressed="' + (v === value) + '">' + esc(label) + '<span class="c">' + c + "</span></button>"
+    '<button type="button" data-v="' + v + '" aria-pressed="' + (v === value) + '">' + esc(label) + (parens ? '<span class="c">(' + c + ")</span>" : '<span class="c">' + c + "</span>") + "</button>"
   ).join("");
   el.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => onPick(b.dataset.v)));
 }
@@ -225,12 +245,20 @@ function renderFilters() {
     ["core", "Core Wedge", C.layer.core],
     ["next", "Post-90d Next", C.layer.next],
   ], layerFilter, (v) => { layerFilter = v; renderFilters(); renderBoard(); });
+  seg(document.getElementById("sourceFilter"), [
+    ["all", "All", NODES.length],
+    ["connie", "Connie", sourceCount("connie")],
+    ["tom", "Tom", sourceCount("tom")],
+    ["jae", "Jae", sourceCount("jae")],
+    ["abhi", "Abhi", sourceCount("abhi")],
+    ["labs", "Labs", sourceCount("labs")],
+  ], sourceFilter, (v) => { sourceFilter = v; renderFilters(); renderBoard(); }, true);
 }
 
 function tile(node) {
   const st = LAB[node.labThreat];
   const sel = node.id === selectedId;
-  const dim = (labFilter !== "all" && node.labThreat !== labFilter) || !matchesLayer(node);
+  const dim = (labFilter !== "all" && node.labThreat !== labFilter) || !matchesLayer(node) || !matchesSource(node);
   const layerOn = layerFilter !== "all" && matchesLayer(node);
   let style = "background:" + st.bg + ";";
   style += sel ? "border:2px solid " + st.accent + ";" : "border:" + st.border + ";";
